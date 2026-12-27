@@ -52,6 +52,10 @@ common OpenAI-compatible layouts such as OpenAI `/v1`, OpenRouter `/api/v1` and 
 `/openai/v1`. The relay appends `/chat/completions`. Local Ollama/LiteLLM-style
 deployments should use the isolated model-provider network and explicit hostname allowlist.
 
+### Local mode needs an opt-in
+
+`ANM_AUTH_MODE=local` has no login, so any caller could register a provider that points a stored credential at their own address. In local mode, creating a provider with a `secret_ref`, or starting an investigation that uses one, returns 403 unless `ANM_LOCAL_CREDENTIAL_FORWARDING_ALLOWED=true` is set in the deployment environment. This includes every external provider. An isolated local provider without a credential does not need it.
+
 ## Evidence minimisation
 
 Model evidence is intentionally lossy. The Phase-4 bundle excludes raw command lines,
