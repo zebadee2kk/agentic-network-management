@@ -20,7 +20,15 @@
       }
     }
   },
-  "execution": {"adapter": "reserved_phase6", "implementation": "capability:windows.restart_service"},
-  "verification": {"strategy": "service_health", "timeout_seconds": 120},
-  "rollback": null
+  "execution": {
+    "adapter": "ansible_windows",
+    "implementation": "execution_artifacts/windows_restart_service.yml"
+  },
+  "verification": {"strategy": "binding_probe", "timeout_seconds": 120},
+  "rollback": null,
+  "artifacts": [
+    "executors/ansible_adapter.py",
+    "execution_artifacts/windows_restart_service.yml",
+    "services/verification.py"
+  ]
 }
