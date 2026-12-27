@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from anm.action_models import ActionApproval, ActionProposal, CapabilityDefinition
+from anm.action_models import ActionProposalRevision as ProposalRevisionRecord
 from anm.action_schemas import ActionProposalCreate, ActionProposalRevision
 from anm.auth import Principal
 from anm.config import Settings
@@ -68,6 +69,26 @@ def _validate_evidence(
     }
     if not supplied.issubset(available):
         raise ActionValidationError("proposal references evidence outside the incident")
+
+
+def is_own_proposal(db: Session, proposal: ActionProposal, principal: Principal) -> bool:
+    """Tell whether this caller requested the proposal or revised any version of it.
+
+    Local auth has one identity whatever name ANM_LOCAL_PRINCIPAL gives it, so any two
+    local callers count as the same person. Otherwise the same id is enough, even from
+    another provider: refusing a namesake is safer than accepting an author.
+    """
+    authors = [(proposal.requester_provider, proposal.requester_id)]
+    authors += [
+        (item.reviser_provider, item.reviser_id)
+        for item in db.scalars(
+            select(ProposalRevisionRecord).where(ProposalRevisionRecord.proposal_id == proposal.id)
+        )
+    ]
+    return any(
+        author_id == principal.subject or provider == principal.provider == "local"
+        for provider, author_id in authors
+    )
 
 
 def _proposal_binding(proposal: ActionProposal) -> dict[str, Any]:
@@ -322,6 +343,7 @@ async def create_action_proposal(
         confidence=request.confidence,
         requester_type="user",
         requester_id=principal.subject,
+        requester_provider=principal.provider,
         requester_roles=sorted(principal.roles),
         proposal_digest="0" * 64,
         policy_input_digest="0" * 64,
@@ -347,6 +369,7 @@ async def revise_action_proposal(
     proposal: ActionProposal,
     request: ActionProposalRevision,
     *,
+    principal: Principal,
     settings: Settings,
     policy: PolicyClient,
 ) -> int:
@@ -369,6 +392,7 @@ async def revise_action_proposal(
     _validate_parameters(capability, new_parameters)
     _validate_evidence(db, proposal.incident_id, [uuid.UUID(item) for item in new_evidence])
 
+    previous_digest = proposal.proposal_digest
     invalidated = invalidate_approvals(db, proposal, "proposal_revised")
     proposal.revision += 1
     proposal.target_asset_id = new_target
@@ -381,6 +405,17 @@ async def revise_action_proposal(
     proposal.proposal_digest = _digest(_proposal_binding(proposal))
     proposal.state = "PROPOSED"
     _validate_normative_schema(settings, proposal)
+    db.add(
+        ProposalRevisionRecord(
+            proposal_id=proposal.id,
+            revision=proposal.revision,
+            reviser_provider=principal.provider,
+            reviser_id=principal.subject,
+            reviser_roles=sorted(principal.roles),
+            previous_digest=previous_digest,
+            proposal_digest=proposal.proposal_digest,
+        )
+    )
     _decision, policy_invalidated = await evaluate_proposal(
         db,
         proposal,
@@ -455,16 +490,10 @@ async def record_approval(
         raise ActionValidationError("policy did not identify an approval role")
     if not any(_role_is_covered(role, list(principal.roles)) for role in proposal.required_roles):
         raise PermissionError("principal does not satisfy a required approver role")
-    # Local auth gives every caller the same identity and every role, so approving a
-    # request from that identity would not be a second opinion. Rejecting is still fine.
-    if (
-        decision == "approve"
-        and principal.provider == "local"
-        and proposal.requester_id == principal.subject
-    ):
+    # An author's approval would not be a second opinion. Rejecting is still fine.
+    if decision == "approve" and is_own_proposal(db, proposal, principal):
         raise PermissionError(
-            "the identity that requested this action cannot also approve it "
-            "while ANM_AUTH_MODE=local"
+            "someone who requested or revised this action cannot also approve it"
         )
 
     approval = ActionApproval(

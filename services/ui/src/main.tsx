@@ -112,7 +112,6 @@ type ActionProposal = {
   incident_id: string;
   evidence_ids: string[];
   confidence: number;
-  requester_id: string;
   proposal_digest: string;
   state: string;
   policy_decision: string;
@@ -136,6 +135,7 @@ type Approval = {
 type ApprovalQueueItem = {
   proposal: ActionProposal;
   approvals: Approval[];
+  own_proposal: boolean;
 };
 
 type ExecutionControl = {
@@ -401,11 +401,6 @@ function App() {
       }
       return roles.has(requiredRole);
     });
-  }
-
-  // The server refuses this too: every local caller has the same identity.
-  function isOwnLocalRequest(proposal: ActionProposal): boolean {
-    return principal?.provider === "local" && proposal.requester_id === principal.subject;
   }
 
   function principalCanDispatch(): boolean {
@@ -705,10 +700,9 @@ function App() {
           <span className="pill degraded">approval is not execution</span>
         </div>
         <div className="review-list">
-          {approvalQueue.map(({ proposal, approvals }) => {
+          {approvalQueue.map(({ proposal, approvals, own_proposal: ownProposal }) => {
             const capability = capabilityForProposal(proposal);
             const hasRole = principalCanApprove(proposal);
-            const ownRequest = isOwnLocalRequest(proposal);
             return (
               <article key={proposal.id} className="card review-card">
                 <div>
@@ -750,16 +744,16 @@ function App() {
                       Your current roles do not satisfy this proposal&apos;s approval requirement.
                     </p>
                   )}
-                  {hasRole && ownRequest && (
+                  {hasRole && ownProposal && (
                     <p className="protected">
-                      You requested this action, so you cannot approve it in local mode. You can
+                      You requested or revised this action, so you cannot approve it. You can
                       reject it.
                     </p>
                   )}
                 </div>
                 <div className="actions">
                   <button
-                    disabled={!hasRole || ownRequest}
+                    disabled={!hasRole || ownProposal}
                     onClick={() => void decideProposal(proposal, "approve")}
                   >
                     Approve

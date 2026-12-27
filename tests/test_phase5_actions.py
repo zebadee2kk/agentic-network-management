@@ -220,6 +220,7 @@ async def test_revising_parameters_invalidates_prior_approval_and_changes_digest
         db,
         proposal,
         revision,
+        principal=operator(),
         settings=settings,
         policy=policy,
     )
@@ -433,7 +434,8 @@ def test_local_caller_can_approve_a_request_from_another_identity(
     client: TestClient, db: Session
 ) -> None:
     proposal_id = local_proposal(client, db)
-    db.get(ActionProposal, uuid.UUID(proposal_id)).requester_id = "someone-else"
+    proposal = db.get(ActionProposal, uuid.UUID(proposal_id))
+    proposal.requester_id, proposal.requester_provider = "someone-else", "oidc"
     db.commit()
     response = client.post(
         f"/api/v1/action-proposals/{proposal_id}/approvals", json={"decision": "approve"}
