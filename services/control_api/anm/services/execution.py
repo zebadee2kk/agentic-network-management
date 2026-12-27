@@ -90,6 +90,19 @@ def ensure_execution_control(db: Session) -> None:
         db.flush()
 
 
+def require_local_execution_opt_in(principal: Principal, settings: Settings) -> None:
+    """Local auth has no login: every caller holds the admin and approver roles.
+
+    Approval therefore proves nothing in that mode, so real changes also need an opt-in
+    that only someone who can edit the deployment environment can give.
+    """
+    if principal.provider == "local" and not settings.local_execution_allowed:
+        raise ExecutionPermissionError(
+            "execution is disabled while ANM_AUTH_MODE=local; "
+            "set ANM_LOCAL_EXECUTION_ALLOWED=true to accept the risk"
+        )
+
+
 def require_dispatch_role(principal: Principal) -> None:
     if not DISPATCH_ROLES.intersection(principal.roles):
         raise ExecutionPermissionError("principal is not allowed to dispatch executions")
@@ -152,6 +165,7 @@ async def create_execution(
     policy: PolicyClient,
 ) -> tuple[ActionExecution, bool]:
     require_dispatch_role(principal)
+    require_local_execution_opt_in(principal, settings)
     enabled, reason, _updated_at = execution_enabled(db)
     if not enabled:
         raise ExecutionValidationError(f"execution kill switch is disabled: {reason}")
@@ -391,7 +405,8 @@ def _rollback_parameters(source: ActionExecution) -> dict[str, Any]:
     if source.capability == "firewall.block_ip":
         if source.pre_state.get("block_existed") is True:
             raise ExecutionValidationError(
-                "IP block existed before execution; inverse action would remove a pre-existing control"
+                "IP block existed before execution; "
+                "inverse action would remove a pre-existing control"
             )
         address = source.parameters.get("address")
         if not isinstance(address, str):

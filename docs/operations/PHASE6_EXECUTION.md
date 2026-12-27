@@ -86,6 +86,12 @@ Endpoints:
 
 Disabling the switch prevents new dispatch and also stops queued work during the executor's final pre-side-effect check. It does not disable monitoring, incident correlation or read-only AI investigation. An execution already durably claimed as `RUNNING` is not force-killed because the remote outcome would become unknowable; it is completed or reconciled through the ambiguity/verification path.
 
+### Local auth needs an extra opt-in
+
+`ANM_AUTH_MODE=local` has no login: every caller is both `platform_admin` and `platform_approver`, so one caller can propose, approve and dispatch the same action. In that mode the platform refuses to enable execution or dispatch anything unless `ANM_LOCAL_EXECUTION_ALLOWED=true` is set in the deployment environment. Disabling execution always works. Set it only on an isolated lab host.
+
+This covers execution only. In local mode any caller can still read everything, approve proposals, and create connectors and bindings.
+
 The dashboard exposes the same control with an explicit operator confirmation. UI controls do not bypass backend authorization.
 
 ## Execution bindings

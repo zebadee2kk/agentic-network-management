@@ -28,6 +28,7 @@ from anm.services.execution import (
     create_execution,
     create_rollback_proposal,
     execution_enabled,
+    require_local_execution_opt_in,
     set_execution_enabled,
 )
 from anm.services.policy import PolicyClient
@@ -86,8 +87,23 @@ def update_execution_control(
     request: ExecutionControlUpdate,
     db: Db,
     principal: CurrentPrincipal,
+    settings: RuntimeSettings,
 ) -> ExecutionControlResponse:
     _platform_admin(principal)
+    # Turning execution off must always work, so only enabling needs the opt-in.
+    if request.enabled:
+        try:
+            require_local_execution_opt_in(principal, settings)
+        except ExecutionPermissionError as exc:
+            AuditService.record(
+                db,
+                principal=principal,
+                action="execution.kill_switch.update",
+                outcome="forbidden",
+                details={"reason": str(exc)},
+            )
+            db.commit()
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
     setting = set_execution_enabled(db, enabled=request.enabled, reason=request.reason)
     AuditService.record(
         db,

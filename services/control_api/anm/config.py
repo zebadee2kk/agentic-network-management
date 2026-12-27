@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     # Level 2 remains the safe default: write proposals require human approval.
     autonomy_level: int = Field(default=2, ge=0, le=4)
 
+    # Local auth gives every caller all roles, so execution stays off in that mode
+    # unless the operator opts in here.
+    local_execution_allowed: bool = False
+
     # A RUNNING execution left behind by a dead worker is never retried. After this
     # interval a replacement worker marks it AMBIGUOUS and requests verification.
     execution_stale_seconds: int = Field(default=300, ge=30, le=86400)
