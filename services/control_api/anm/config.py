@@ -23,8 +23,15 @@ class Settings(BaseSettings):
     openbao_url: str = "http://openbao:8200"
     openbao_token_file: Path = Path("/run/secrets/openbao_token")
     ui_origin: str = "http://localhost:8080"
+    # Comma-separated exact names, without ports. There is no wildcard.
+    allowed_hosts: str = "localhost,127.0.0.1,[::1],control-api"
     opa_timeout_seconds: float = Field(default=2.0, gt=0, le=10)
     dependency_timeout_seconds: float = Field(default=2.0, gt=0, le=10)
+
+    @property
+    def allowed_host_names(self) -> frozenset[str]:
+        names = (name.strip().lower() for name in self.allowed_hosts.split(","))
+        return frozenset(name for name in names if name)
 
     @property
     def is_production(self) -> bool:

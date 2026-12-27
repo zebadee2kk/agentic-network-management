@@ -31,6 +31,7 @@ services:
       ANM_OPA_URL: http://opa:8181
       ANM_OPENBAO_URL: http://openbao:8200
       ANM_UI_ORIGIN: http://localhost:8080
+      ANM_ALLOWED_HOSTS: "${ANM_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1],control-api}"
     depends_on:
       postgres:
         condition: service_healthy
