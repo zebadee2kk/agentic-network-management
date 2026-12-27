@@ -455,6 +455,17 @@ async def record_approval(
         raise ActionValidationError("policy did not identify an approval role")
     if not any(_role_is_covered(role, list(principal.roles)) for role in proposal.required_roles):
         raise PermissionError("principal does not satisfy a required approver role")
+    # Local auth gives every caller the same identity and every role, so approving a
+    # request from that identity would not be a second opinion. Rejecting is still fine.
+    if (
+        decision == "approve"
+        and principal.provider == "local"
+        and proposal.requester_id == principal.subject
+    ):
+        raise PermissionError(
+            "the identity that requested this action cannot also approve it "
+            "while ANM_AUTH_MODE=local"
+        )
 
     approval = ActionApproval(
         proposal_id=proposal.id,

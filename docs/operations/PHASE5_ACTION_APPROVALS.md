@@ -134,6 +134,10 @@ Role coverage is hierarchical for Phase 5:
 - `security_approver` may satisfy security/operator requirements
 - `operator_approver` satisfies operator approval only
 
+### Local mode cannot approve its own requests
+
+In `ANM_AUTH_MODE=local` every caller has the same identity and holds every role. The API therefore returns 403 when that identity approves an action it requested, and records the refusal in the audit log. Because local mode has only one identity, an action that needs approval stays in `AWAITING_APPROVAL` until it is rejected or a real identity provider is in use. There is no setting to turn this off.
+
 ## Mutation and drift
 
 `POST /api/v1/action-proposals/{id}/revise` creates a new proposal revision in place. Changing target, parameters, reason, evidence or confidence recomputes the proposal digest and invalidates all prior approvals.
