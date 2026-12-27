@@ -57,4 +57,4 @@ Before production claims or guarded autonomy are enabled, the project must have:
 
 ## Supported versions
 
-No versions are formally supported yet. The project is in architecture/pre-implementation status.
+No versions are formally supported yet. The project is an early implementation and is not ready for production.

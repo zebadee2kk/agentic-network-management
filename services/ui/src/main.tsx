@@ -112,6 +112,7 @@ type ActionProposal = {
   incident_id: string;
   evidence_ids: string[];
   confidence: number;
+  requester_id: string;
   proposal_digest: string;
   state: string;
   policy_decision: string;
@@ -400,6 +401,11 @@ function App() {
       }
       return roles.has(requiredRole);
     });
+  }
+
+  // The server refuses this too: every local caller has the same identity.
+  function isOwnLocalRequest(proposal: ActionProposal): boolean {
+    return principal?.provider === "local" && proposal.requester_id === principal.subject;
   }
 
   function principalCanDispatch(): boolean {
@@ -701,7 +707,8 @@ function App() {
         <div className="review-list">
           {approvalQueue.map(({ proposal, approvals }) => {
             const capability = capabilityForProposal(proposal);
-            const mayApprove = principalCanApprove(proposal);
+            const hasRole = principalCanApprove(proposal);
+            const ownRequest = isOwnLocalRequest(proposal);
             return (
               <article key={proposal.id} className="card review-card">
                 <div>
@@ -738,17 +745,26 @@ function App() {
                   {approvals.length > 0 && (
                     <p>{approvals.length} prior decision record(s) retained for audit.</p>
                   )}
-                  {!mayApprove && (
+                  {!hasRole && (
                     <p className="protected">
                       Your current roles do not satisfy this proposal&apos;s approval requirement.
                     </p>
                   )}
+                  {hasRole && ownRequest && (
+                    <p className="protected">
+                      You requested this action, so you cannot approve it in local mode. You can
+                      reject it.
+                    </p>
+                  )}
                 </div>
                 <div className="actions">
-                  <button disabled={!mayApprove} onClick={() => void decideProposal(proposal, "approve")}>
+                  <button
+                    disabled={!hasRole || ownRequest}
+                    onClick={() => void decideProposal(proposal, "approve")}
+                  >
                     Approve
                   </button>
-                  <button disabled={!mayApprove} onClick={() => void decideProposal(proposal, "reject")}>
+                  <button disabled={!hasRole} onClick={() => void decideProposal(proposal, "reject")}>
                     Reject
                   </button>
                 </div>
