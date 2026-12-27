@@ -26,8 +26,13 @@ class Settings(BaseSettings):
     ui_origin: str = "http://localhost:8080"
     # Comma-separated exact names, without ports. There is no wildcard.
     allowed_hosts: str = "localhost,127.0.0.1,[::1],control-api"
+    schema_root: Path = Path("schemas")
     opa_timeout_seconds: float = Field(default=2.0, gt=0, le=10)
     dependency_timeout_seconds: float = Field(default=2.0, gt=0, le=10)
+
+    # Autonomy Level 2 is the safe default: write proposals require human approval.
+    # Phase 5 never executes a proposal regardless of this value.
+    autonomy_level: int = Field(default=2, ge=0, le=4)
 
     # AI is optional and disabled by default. Monitoring and deterministic
     # incident workflows must not depend on any model provider.
