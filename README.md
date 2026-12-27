@@ -138,6 +138,7 @@ The platform reduces the risk but does not remove it:
 
 - The UI port listens on `127.0.0.1` only.
 - The API refuses any request whose `Host` header is not listed in `ANM_ALLOWED_HOSTS`. The default is `localhost,127.0.0.1,[::1],control-api`. List exact names without ports, separated by commas. This stops a web page from reaching the API by pointing its own domain name at your computer. It is not a login.
+- The API refuses to set up or run anything that would send a stored credential to an address the caller chose, unless `ANM_LOCAL_CREDENTIAL_FORWARDING_ALLOWED=true` is set in the deployment environment. It is off by default. With it on, any local caller can send any credential the platform can read to an address they pick, so use it only in a lab with test credentials.
 - `ANM_ENV=production` refuses to start in local mode.
 
 ## Project status

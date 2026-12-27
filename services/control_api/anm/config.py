@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     auth_mode: str = "local"
     local_principal: str = "local-admin"
+    local_credential_forwarding_allowed: bool = False
     database_url: str = "postgresql+psycopg://anm:anm@postgres:5432/anm"
     nats_url: str = "nats://nats:4222"
     opa_url: str = "http://opa:8181"
