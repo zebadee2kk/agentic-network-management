@@ -22,6 +22,10 @@ The Compose development profile uses OpenBao dev mode and a deliberately obvious
 
 Production must replace dev mode with durable OpenBao storage, TLS, initialization/unseal procedures, scoped workload identities and non-root policies.
 
+## Local mode needs an opt-in
+
+`ANM_AUTH_MODE=local` has no login, so any caller could register a connector that points a stored credential at their own address. In local mode, creating a connector with a `secret_ref` and queueing a discovery run therefore return 403 unless `ANM_LOCAL_CREDENTIAL_FORWARDING_ALLOWED=true` is set in the deployment environment. Steps 4 and 5 below need it. Set it only in an isolated lab with test credentials. `connector_cidrs` does not replace it, because a local caller can also create the scope.
+
 ## 1. Start the appliance
 
 ```bash
