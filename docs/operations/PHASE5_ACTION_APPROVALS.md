@@ -141,6 +141,14 @@ Whoever requested a proposal, or revised any version of it, is an author. The AP
 - Two callers are the same person if they have the same id, whichever provider it came from.
 - All callers in `ANM_AUTH_MODE=local` are the same person. Changing `ANM_LOCAL_PRINCIPAL` changes the name, not this rule. An action that needs approval therefore stays in `AWAITING_APPROVAL` in local mode until it is rejected or a real login provider is in use.
 
+### A decision names the version that was read
+
+`POST /api/v1/action-proposals/{id}/approvals` needs the `proposal_digest` that the reviewer read. If the proposal has changed since, the API returns 409 and records nothing but the refusal. The reviewer must read the current version first.
+
+```json
+{"decision": "approve", "proposal_digest": "<digest from the proposal>", "comment": "optional"}
+```
+
 ## Mutation and drift
 
 `POST /api/v1/action-proposals/{id}/revise` creates a new proposal revision in place. Changing target, parameters, reason, evidence or confidence recomputes the proposal digest and invalidates all prior approvals. Each revision also records who made it, and `GET /api/v1/action-proposals/{id}/revisions` lists them.

@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -175,6 +176,7 @@ async def test_platform_approver_can_satisfy_operator_approval_without_execution
         proposal,
         principal=platform_approver(),
         decision="approve",
+        expected_digest=proposal.proposal_digest,
         comment="Approved for containment only.",
         settings=Settings(autonomy_level=2),
         policy=policy,
@@ -207,6 +209,7 @@ async def test_revising_parameters_invalidates_prior_approval_and_changes_digest
         proposal,
         principal=platform_approver(),
         decision="approve",
+        expected_digest=proposal.proposal_digest,
         comment=None,
         settings=settings,
         policy=policy,
@@ -253,6 +256,7 @@ async def test_capability_digest_drift_invalidates_approval_before_reauthorizati
         proposal,
         principal=platform_approver(),
         decision="approve",
+        expected_digest=proposal.proposal_digest,
         comment=None,
         settings=settings,
         policy=policy,
@@ -299,6 +303,7 @@ async def test_policy_version_change_invalidates_existing_approval() -> None:
         proposal,
         principal=platform_approver(),
         decision="approve",
+        expected_digest=proposal.proposal_digest,
         comment=None,
         settings=settings,
         policy=policy_v1,
@@ -346,6 +351,7 @@ async def test_protected_roles_are_in_policy_input_and_can_escalate_required_rol
                 provider="test",
             ),
             decision="approve",
+            expected_digest=proposal.proposal_digest,
             comment=None,
             settings=Settings(autonomy_level=2),
             policy=policy,
@@ -408,11 +414,17 @@ def local_proposal(client: TestClient, db: Session) -> str:
     return response.json()["id"]
 
 
+def decide(client: TestClient, proposal_id: str, decision: str) -> Response:
+    url = f"/api/v1/action-proposals/{proposal_id}"
+    digest = client.get(url).json()["proposal_digest"]
+    return client.post(
+        f"{url}/approvals", json={"decision": decision, "proposal_digest": digest}
+    )
+
+
 def test_local_caller_cannot_approve_its_own_request(client: TestClient, db: Session) -> None:
     proposal_id = local_proposal(client, db)
-    response = client.post(
-        f"/api/v1/action-proposals/{proposal_id}/approvals", json={"decision": "approve"}
-    )
+    response = decide(client, proposal_id, "approve")
     assert response.status_code == 403
     assert "cannot also approve" in response.json()["detail"]
     assert db.get(ActionProposal, uuid.UUID(proposal_id)).state == "AWAITING_APPROVAL"
@@ -423,9 +435,7 @@ def test_local_caller_cannot_approve_its_own_request(client: TestClient, db: Ses
 
 def test_local_caller_can_reject_its_own_request(client: TestClient, db: Session) -> None:
     proposal_id = local_proposal(client, db)
-    response = client.post(
-        f"/api/v1/action-proposals/{proposal_id}/approvals", json={"decision": "reject"}
-    )
+    response = decide(client, proposal_id, "reject")
     assert response.status_code == 201
     assert db.get(ActionProposal, uuid.UUID(proposal_id)).state == "REJECTED"
 
@@ -437,8 +447,6 @@ def test_local_caller_can_approve_a_request_from_another_identity(
     proposal = db.get(ActionProposal, uuid.UUID(proposal_id))
     proposal.requester_id, proposal.requester_provider = "someone-else", "oidc"
     db.commit()
-    response = client.post(
-        f"/api/v1/action-proposals/{proposal_id}/approvals", json={"decision": "approve"}
-    )
+    response = decide(client, proposal_id, "approve")
     assert response.status_code == 201
     assert db.get(ActionProposal, uuid.UUID(proposal_id)).state == "AUTHORIZED"

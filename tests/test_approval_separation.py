@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Callable
 from pathlib import Path
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -44,7 +45,15 @@ def propose(client: TestClient, db: Session) -> Callable[[], str]:
 
 
 def decide(client: TestClient, url: str, decision: str = "approve") -> int:
-    return client.post(f"{url}/approvals", json={"decision": decision}).status_code
+    digest = client.get(url).json()["proposal_digest"]
+    return decide_on(client, url, digest, decision).status_code
+
+
+def decide_on(
+    client: TestClient, url: str, digest: str, decision: str = "approve"
+) -> httpx.Response:
+    body = {"decision": decision, "proposal_digest": digest}
+    return client.post(f"{url}/approvals", json=body)
 
 
 def revise(client: TestClient, url: str, reason: str) -> dict:
@@ -120,6 +129,30 @@ def test_a_revision_is_recorded_and_cancels_earlier_approvals(
     )
     assert record["previous_digest"] == first_digest
     assert record["proposal_digest"] == result["proposal"]["proposal_digest"]
+
+
+@pytest.mark.parametrize("decision", ["approve", "reject"])
+def test_a_decision_on_an_older_version_is_refused(
+    client: TestClient, db: Session, propose: Callable[[], str], decision: str
+) -> None:
+    sign_in("ana")
+    url = propose()
+    read_by_ben = client.get(url).json()["proposal_digest"]
+    sign_in("cy")
+    revise(client, url, "Something ben has not read.")
+    sign_in("ben")
+    refused = decide_on(client, url, read_by_ben, decision)
+    assert refused.status_code == 409
+    assert "changed after you read it" in refused.json()["detail"]
+    assert client.get(url).json()["state"] == "AWAITING_APPROVAL"
+    assert db.scalars(select(ActionApproval)).all() == []
+
+
+def test_a_decision_must_name_the_version(client: TestClient, propose: Callable[[], str]) -> None:
+    sign_in("ana")
+    url = propose()
+    sign_in("ben")
+    assert client.post(f"{url}/approvals", json={"decision": "approve"}).status_code == 422
 
 
 def test_renaming_the_local_principal_does_not_make_a_second_person(

@@ -474,6 +474,7 @@ async def record_approval(
     *,
     principal: Principal,
     decision: str,
+    expected_digest: str,
     comment: str | None,
     settings: Settings,
     policy: PolicyClient,
@@ -488,6 +489,10 @@ async def record_approval(
         raise ActionValidationError("proposal is not awaiting human approval")
     if not proposal.required_roles:
         raise ActionValidationError("policy did not identify an approval role")
+    if proposal.proposal_digest != expected_digest:
+        raise ActionValidationError(
+            "the proposal changed after you read it; read the current version and decide again"
+        )
     if not any(_role_is_covered(role, list(principal.roles)) for role in proposal.required_roles):
         raise PermissionError("principal does not satisfy a required approver role")
     # An author's approval would not be a second opinion. Rejecting is still fine.
