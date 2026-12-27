@@ -26,6 +26,11 @@ def main() -> None:
     if published != {"ui"}:
         fail(f"only ui may publish host ports, got {sorted(published)}")
 
+    # Local auth has no login, so the UI must not be reachable from other hosts.
+    for port in services["ui"]["ports"]:
+        if port.get("host_ip") != "127.0.0.1":
+            fail(f"ui port {port.get('published')} must bind to 127.0.0.1")
+
     expected_ui_networks = {"edge", "api"}
     if network_names(services["ui"]) != expected_ui_networks:
         fail("ui must attach only to edge and api networks")
