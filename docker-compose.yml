@@ -6,7 +6,9 @@ services:
       context: .
       dockerfile: services/ui/Dockerfile
     ports:
-      - "8080:8080"
+      # Local auth signs every caller in as an administrator, so keep this on
+      # the host. Put real authentication in front before publishing it wider.
+      - "127.0.0.1:8080:8080"
     depends_on:
       control-api:
         condition: service_healthy
