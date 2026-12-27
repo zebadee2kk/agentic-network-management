@@ -283,7 +283,7 @@ function App() {
       const response = await fetch(`/api/v1/action-proposals/${proposal.id}/approvals`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ decision }),
+        body: JSON.stringify({ decision, proposal_digest: proposal.proposal_digest }),
       });
       if (!response.ok) {
         const body = (await response.json()) as { detail?: string };

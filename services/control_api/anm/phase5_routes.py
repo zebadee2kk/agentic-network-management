@@ -336,6 +336,7 @@ async def create_approval(
             proposal,
             principal=principal,
             decision=request.decision,
+            expected_digest=request.proposal_digest,
             comment=request.comment,
             settings=settings,
             policy=policy,

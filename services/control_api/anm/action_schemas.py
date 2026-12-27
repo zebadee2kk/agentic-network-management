@@ -97,6 +97,8 @@ class ApprovalCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     decision: Literal["approve", "reject"]
+    # The version the reviewer read. A different current version is refused.
+    proposal_digest: str = Field(pattern="^[a-f0-9]{64}$")
     comment: str | None = Field(default=None, max_length=2048)
 
 

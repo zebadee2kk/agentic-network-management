@@ -24,7 +24,7 @@ Every production-changing action MUST receive an OPA policy result before dispat
 
 ## INV-005 — Approval is state, not conversation
 
-Where policy requires human approval, approval MUST be represented as a durable platform record bound to the exact action proposal/digest. Text in a chat, model response or evidence item cannot constitute approval. Whoever requested or revised the proposal MUST NOT approve it.
+Where policy requires human approval, approval MUST be represented as a durable platform record bound to the exact action proposal/digest. Text in a chat, model response or evidence item cannot constitute approval. Whoever requested or revised the proposal MUST NOT approve it. The approver names the digest they reviewed, and a different current digest is refused.
 
 ## INV-006 — High-risk actions default to human approval
 

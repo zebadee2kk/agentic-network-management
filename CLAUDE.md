@@ -21,6 +21,7 @@ CI (`.github/workflows/ci.yml`) runs all of these, then starts the stack as a sm
 pip install -e '.[dev]'
 ruff check services/control_api tests tools
 pytest -q
+ANM_TEST_POSTGRES_URL=postgresql+psycopg://... pytest -q tests/test_postgres.py  # optional, see the file
 ANM_DATABASE_URL=sqlite+pysqlite:///./migration-smoke.db alembic upgrade head
 opa test policies/opa
 (cd services/ui && npm install && npm run build)
