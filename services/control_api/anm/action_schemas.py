@@ -66,6 +66,7 @@ class ActionProposalResponse(BaseModel):
     confidence: float
     requester_type: str
     requester_id: str
+    requester_provider: str
     requester_roles: list[str]
     proposal_digest: str
     state: str
@@ -78,6 +79,18 @@ class ActionProposalResponse(BaseModel):
     policy_evaluated_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+
+class ProposalRevisionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    revision: int
+    reviser_provider: str
+    reviser_id: str
+    reviser_roles: list[str]
+    previous_digest: str
+    proposal_digest: str
+    created_at: datetime
 
 
 class ApprovalCreate(BaseModel):
@@ -114,3 +127,5 @@ class ReevaluateResponse(BaseModel):
 class ApprovalQueueItem(BaseModel):
     proposal: ActionProposalResponse
     approvals: list[ApprovalResponse]
+    # True when the caller requested or revised the proposal, so cannot approve it.
+    own_proposal: bool

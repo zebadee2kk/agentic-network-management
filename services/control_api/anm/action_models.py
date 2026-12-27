@@ -88,6 +88,9 @@ class ActionProposal(Base):
     confidence: Mapped[float] = mapped_column(Float, nullable=False)
     requester_type: Mapped[str] = mapped_column(String(32), nullable=False)
     requester_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    requester_provider: Mapped[str] = mapped_column(
+        String(64), server_default="local", nullable=False
+    )
     requester_roles: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     proposal_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     state: Mapped[str] = mapped_column(String(32), default="PROPOSED", nullable=False)
@@ -105,6 +108,31 @@ class ActionProposal(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False
+    )
+
+
+class ActionProposalRevision(Base):
+    """Who revised a proposal. A reviser counts as an author and cannot approve it."""
+
+    __tablename__ = "action_proposal_revisions"
+    __table_args__ = (
+        UniqueConstraint("proposal_id", "revision", name="uq_proposal_revision"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    proposal_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("action_proposals.id"), nullable=False
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    reviser_provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    reviser_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    reviser_roles: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    previous_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    proposal_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
     )
 
 

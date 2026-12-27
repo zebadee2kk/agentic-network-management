@@ -134,13 +134,16 @@ Role coverage is hierarchical for Phase 5:
 - `security_approver` may satisfy security/operator requirements
 - `operator_approver` satisfies operator approval only
 
-### Local mode cannot approve its own requests
+### An author cannot approve
 
-In `ANM_AUTH_MODE=local` every caller has the same identity and holds every role. The API therefore returns 403 when that identity approves an action it requested, and records the refusal in the audit log. Because local mode has only one identity, an action that needs approval stays in `AWAITING_APPROVAL` until it is rejected or a real identity provider is in use. There is no setting to turn this off.
+Whoever requested a proposal, or revised any version of it, is an author. The API returns 403 when an author approves it, under every login provider, and records the refusal in the audit log. An author can still reject it. There is no setting to turn this off. See `docs/architecture/adr/0004-authors-cannot-approve.md`.
+
+- Two callers are the same person if they have the same id, whichever provider it came from.
+- All callers in `ANM_AUTH_MODE=local` are the same person. Changing `ANM_LOCAL_PRINCIPAL` changes the name, not this rule. An action that needs approval therefore stays in `AWAITING_APPROVAL` in local mode until it is rejected or a real login provider is in use.
 
 ## Mutation and drift
 
-`POST /api/v1/action-proposals/{id}/revise` creates a new proposal revision in place. Changing target, parameters, reason, evidence or confidence recomputes the proposal digest and invalidates all prior approvals.
+`POST /api/v1/action-proposals/{id}/revise` creates a new proposal revision in place. Changing target, parameters, reason, evidence or confidence recomputes the proposal digest and invalidates all prior approvals. Each revision also records who made it, and `GET /api/v1/action-proposals/{id}/revisions` lists them.
 
 `POST /api/v1/action-proposals/{id}/reevaluate` checks the current capability/implementation digests and current policy binding. If capability artifacts or policy version/requirements changed, existing approvals become invalid and the proposal returns to the appropriate authorization state.
 
@@ -154,6 +157,7 @@ This implements INV-005 and INV-015: an approval cannot be replayed against mate
 - `GET /api/v1/action-proposals/approval-queue`
 - `GET /api/v1/action-proposals/{id}`
 - `POST /api/v1/action-proposals/{id}/revise`
+- `GET /api/v1/action-proposals/{id}/revisions`
 - `POST /api/v1/action-proposals/{id}/reevaluate`
 - `GET /api/v1/action-proposals/{id}/approvals`
 - `POST /api/v1/action-proposals/{id}/approvals`

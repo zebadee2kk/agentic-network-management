@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from anm.action_models import ActionApproval, ActionProposal, CapabilityDefinition
+from anm.action_models import ActionProposalRevision as ProposalRevisionRecord
 from anm.action_schemas import (
     ActionProposalCreate,
     ActionProposalResponse,
@@ -15,6 +16,7 @@ from anm.action_schemas import (
     ApprovalQueueItem,
     ApprovalResponse,
     CapabilityResponse,
+    ProposalRevisionResponse,
     ReevaluateResponse,
 )
 from anm.auth import Principal, get_principal
@@ -23,6 +25,7 @@ from anm.db import get_db
 from anm.services.actions import (
     ActionValidationError,
     create_action_proposal,
+    is_own_proposal,
     record_approval,
     reevaluate_action_proposal,
     revise_action_proposal,
@@ -40,6 +43,14 @@ Policy = Annotated[PolicyClient, Depends(get_policy_client)]
 
 def _proposal_or_404(db: Session, proposal_id: uuid.UUID) -> ActionProposal:
     proposal = db.get(ActionProposal, proposal_id)
+    if proposal is None:
+        raise HTTPException(status_code=404, detail="action proposal not found")
+    return proposal
+
+
+def _locked_proposal_or_404(db: Session, proposal_id: uuid.UUID) -> ActionProposal:
+    """Read a proposal for a change, so a revision and an approval cannot overlap."""
+    proposal = db.get(ActionProposal, proposal_id, with_for_update=True, populate_existing=True)
     if proposal is None:
         raise HTTPException(status_code=404, detail="action proposal not found")
     return proposal
@@ -135,7 +146,6 @@ def approval_queue(
     principal: CurrentPrincipal,
     limit: int = Query(default=100, ge=1, le=500),
 ) -> list[ApprovalQueueItem]:
-    del principal
     proposals = list(
         db.scalars(
             select(ActionProposal)
@@ -153,7 +163,13 @@ def approval_queue(
                 .order_by(ActionApproval.created_at)
             )
         )
-        items.append(ApprovalQueueItem(proposal=proposal, approvals=approvals))
+        items.append(
+            ApprovalQueueItem(
+                proposal=proposal,
+                approvals=approvals,
+                own_proposal=is_own_proposal(db, proposal, principal),
+            )
+        )
     return items
 
 
@@ -184,13 +200,14 @@ async def revise_proposal(
     settings: RuntimeSettings,
     policy: Policy,
 ) -> ReevaluateResponse:
-    proposal = _proposal_or_404(db, proposal_id)
+    proposal = _locked_proposal_or_404(db, proposal_id)
     old_digest = proposal.proposal_digest
     try:
         invalidated = await revise_action_proposal(
             db,
             proposal,
             request,
+            principal=principal,
             settings=settings,
             policy=policy,
         )
@@ -229,7 +246,7 @@ async def reevaluate_proposal(
     settings: RuntimeSettings,
     policy: Policy,
 ) -> ReevaluateResponse:
-    proposal = _proposal_or_404(db, proposal_id)
+    proposal = _locked_proposal_or_404(db, proposal_id)
     old_digest = proposal.proposal_digest
     invalidated = await reevaluate_action_proposal(
         db,
@@ -254,6 +271,27 @@ async def reevaluate_proposal(
     db.commit()
     db.refresh(proposal)
     return ReevaluateResponse(proposal=proposal, approvals_invalidated=invalidated)
+
+
+@router.get(
+    "/api/v1/action-proposals/{proposal_id}/revisions",
+    response_model=list[ProposalRevisionResponse],
+    tags=["actions"],
+)
+def list_revisions(
+    proposal_id: uuid.UUID,
+    db: Db,
+    principal: CurrentPrincipal,
+) -> list[ProposalRevisionRecord]:
+    del principal
+    _proposal_or_404(db, proposal_id)
+    return list(
+        db.scalars(
+            select(ProposalRevisionRecord)
+            .where(ProposalRevisionRecord.proposal_id == proposal_id)
+            .order_by(ProposalRevisionRecord.revision)
+        )
+    )
 
 
 @router.get(
@@ -291,7 +329,7 @@ async def create_approval(
     settings: RuntimeSettings,
     policy: Policy,
 ) -> ActionApproval:
-    proposal = _proposal_or_404(db, proposal_id)
+    proposal = _locked_proposal_or_404(db, proposal_id)
     try:
         approval, invalidated = await record_approval(
             db,

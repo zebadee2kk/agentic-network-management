@@ -93,7 +93,7 @@ Disabling the switch prevents new dispatch and also stops queued work during the
 Two more local mode rules apply:
 
 - Creating a binding with a `credential_reference_id`, or dispatching through one, also needs `ANM_LOCAL_CREDENTIAL_FORWARDING_ALLOWED=true`, because the worker sends that credential to the binding's endpoint.
-- The local identity cannot approve an action it requested. Only actions that policy authorizes without human approval can therefore run in local mode, even with both settings on.
+- Nobody can approve an action they requested or revised, and local mode has only one identity. Only actions that policy authorizes without human approval can therefore run in local mode, even with both settings on.
 
 Any local caller can still read everything, change scopes and incidents, and create proposals.
 
