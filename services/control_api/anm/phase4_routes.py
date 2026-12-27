@@ -22,6 +22,7 @@ from anm.db import get_db
 from anm.models import OutboxEvent
 from anm.security_models import Incident
 from anm.services.audit import AuditService
+from anm.services.local_mode import LocalModeRefusedError, check_credential_forwarding
 
 router = APIRouter()
 Db = Annotated[Session, Depends(get_db)]
@@ -53,8 +54,16 @@ def create_model_provider(
     request: ModelProviderCreate,
     db: Db,
     principal: CurrentPrincipal,
+    settings: RuntimeSettings,
 ) -> ModelProvider:
     _require_platform_admin(principal)
+    if request.secret_ref:
+        try:
+            check_credential_forwarding(
+                db, principal=principal, settings=settings, action="ai.provider.create"
+            )
+        except LocalModeRefusedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
     provider = ModelProvider(**request.model_dump())
     db.add(provider)
     try:
@@ -110,6 +119,17 @@ def create_investigation(
     provider = db.get(ModelProvider, request.provider_id)
     if provider is None or not provider.enabled:
         raise HTTPException(status_code=404, detail="model provider unavailable")
+    # Checked here as well, for providers created while the opt-in was on.
+    if provider.secret_ref:
+        try:
+            check_credential_forwarding(
+                db,
+                principal=principal,
+                settings=settings,
+                action="ai.investigation.requested",
+            )
+        except LocalModeRefusedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     run = InvestigationRun(
         incident_id=incident.id,

@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from anm.config import get_settings
 from anm.db import SessionLocal
+from anm.host_check import HostAllowListMiddleware
 from anm.phase2_routes import router as phase2_router
 from anm.phase3_routes import router as phase3_router
 from anm.phase4_routes import router as phase4_router
@@ -67,6 +68,10 @@ async def correlation_id_middleware(request: Request, call_next):
     response = await call_next(request)
     response.headers["X-Request-ID"] = correlation_id
     return response
+
+
+# Added last so that it runs first, before any other middleware or route.
+app.add_middleware(HostAllowListMiddleware, allowed_hosts=settings.allowed_host_names)
 
 
 app.include_router(router)
