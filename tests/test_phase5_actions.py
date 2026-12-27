@@ -2,15 +2,17 @@ import uuid
 from datetime import UTC, datetime
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from anm.action_models import ActionProposal, CapabilityDefinition
+from anm.action_models import ActionApproval, ActionProposal, CapabilityDefinition
 from anm.action_schemas import ActionProposalCreate, ActionProposalRevision
 from anm.auth import Principal
 from anm.config import Settings
 from anm.db import Base
-from anm.models import Asset, AssetAddress, AssetIdentifier
+from anm.main import app
+from anm.models import Asset, AssetAddress, AssetIdentifier, AuditEvent
 from anm.policy_types import ActionPolicyDecision
 from anm.security_models import Incident
 from anm.services.actions import (
@@ -22,6 +24,7 @@ from anm.services.actions import (
 )
 from anm.services.capabilities import sync_builtin_capabilities
 from anm.services.security import ingest_event
+from anm.state import get_policy_client
 
 
 class CapturingPolicy:
@@ -388,3 +391,52 @@ def test_builtin_catalogue_uses_only_reviewed_adapters_and_no_generic_shell_capa
             assert definition.manifest.get("artifacts")
             implementation = definition.manifest["execution"]["implementation"]
             assert implementation in definition.manifest["artifacts"]
+
+
+def local_proposal(client: TestClient, db: Session) -> str:
+    """Create a proposal through the API as the local caller."""
+    sync_builtin_capabilities(db)
+    asset, incident, evidence_id = seed_incident(db)
+    app.dependency_overrides[get_policy_client] = lambda: CapturingPolicy()
+    response = client.post(
+        "/api/v1/action-proposals",
+        json=proposal_request(asset, incident, evidence_id).model_dump(mode="json"),
+    )
+    assert response.status_code == 201
+    assert response.json()["state"] == "AWAITING_APPROVAL"
+    return response.json()["id"]
+
+
+def test_local_caller_cannot_approve_its_own_request(client: TestClient, db: Session) -> None:
+    proposal_id = local_proposal(client, db)
+    response = client.post(
+        f"/api/v1/action-proposals/{proposal_id}/approvals", json={"decision": "approve"}
+    )
+    assert response.status_code == 403
+    assert "cannot also approve" in response.json()["detail"]
+    assert db.get(ActionProposal, uuid.UUID(proposal_id)).state == "AWAITING_APPROVAL"
+    assert db.scalars(select(ActionApproval)).all() == []
+    refused = db.scalars(select(AuditEvent).where(AuditEvent.outcome == "forbidden")).all()
+    assert [event.action for event in refused] == ["action.approval.blocked"]
+
+
+def test_local_caller_can_reject_its_own_request(client: TestClient, db: Session) -> None:
+    proposal_id = local_proposal(client, db)
+    response = client.post(
+        f"/api/v1/action-proposals/{proposal_id}/approvals", json={"decision": "reject"}
+    )
+    assert response.status_code == 201
+    assert db.get(ActionProposal, uuid.UUID(proposal_id)).state == "REJECTED"
+
+
+def test_local_caller_can_approve_a_request_from_another_identity(
+    client: TestClient, db: Session
+) -> None:
+    proposal_id = local_proposal(client, db)
+    db.get(ActionProposal, uuid.UUID(proposal_id)).requester_id = "someone-else"
+    db.commit()
+    response = client.post(
+        f"/api/v1/action-proposals/{proposal_id}/approvals", json={"decision": "approve"}
+    )
+    assert response.status_code == 201
+    assert db.get(ActionProposal, uuid.UUID(proposal_id)).state == "AUTHORIZED"

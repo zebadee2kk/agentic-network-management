@@ -40,7 +40,7 @@ def db() -> Iterator[Session]:
 def client(db: Session) -> Iterator[TestClient]:
     # Not entered as a context manager, so startup (NATS, OPA) does not run.
     app.dependency_overrides[get_db] = lambda: db
-    yield TestClient(app)
+    yield TestClient(app, base_url="http://localhost")
     app.dependency_overrides.clear()
 
 
