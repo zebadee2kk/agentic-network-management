@@ -12,6 +12,10 @@ Phase 3 adds read-only Wazuh alert polling, Suricata EVE JSON ingestion, canonic
 - All source text, command lines, signatures, domains and log strings remain `trust=untrusted_evidence`.
 - Phase 3 performs no endpoint isolation, firewall changes, account changes or other remediation.
 
+## Local mode needs an opt-in
+
+`ANM_AUTH_MODE=local` has no login, so any caller could register a Wazuh source that points a stored credential at their own address. In local mode, steps 4 and 5 below therefore return 403 unless `ANM_LOCAL_CREDENTIAL_FORWARDING_ALLOWED=true` is set in the deployment environment. Set it only in an isolated lab with test credentials. Suricata push sources hold no credential and do not need it.
+
 ## 1. Start the appliance
 
 ```bash

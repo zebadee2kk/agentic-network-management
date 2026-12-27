@@ -26,11 +26,13 @@ services:
       ANM_LOG_LEVEL: ${ANM_LOG_LEVEL:-INFO}
       ANM_AUTH_MODE: ${ANM_AUTH_MODE:-local}
       ANM_LOCAL_PRINCIPAL: ${ANM_LOCAL_PRINCIPAL:-local-admin}
+      ANM_LOCAL_CREDENTIAL_FORWARDING_ALLOWED: ${ANM_LOCAL_CREDENTIAL_FORWARDING_ALLOWED:-false}
       ANM_DATABASE_URL: postgresql+psycopg://anm:anm@postgres:5432/anm
       ANM_NATS_URL: nats://nats:4222
       ANM_OPA_URL: http://opa:8181
       ANM_OPENBAO_URL: http://openbao:8200
       ANM_UI_ORIGIN: http://localhost:8080
+      ANM_ALLOWED_HOSTS: "${ANM_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1],control-api}"
       ANM_AI_ENABLED: ${ANM_AI_ENABLED:-false}
       ANM_MODEL_RELAY_URL: http://model-relay:8090
     depends_on:

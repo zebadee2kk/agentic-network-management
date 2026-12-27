@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from anm.auth import Principal, get_principal
+from anm.config import Settings, get_settings
 from anm.db import get_db
 from anm.models import (
     Asset,
@@ -37,6 +38,7 @@ from anm.schemas import (
     TopologyEdgeResponse,
 )
 from anm.services.audit import AuditService
+from anm.services.local_mode import LocalModeRefusedError, check_credential_forwarding
 from anm.services.reconciliation import (
     ImmutableIdentityConflict,
     rebuild_topology,
@@ -46,6 +48,7 @@ from anm.services.reconciliation import (
 router = APIRouter()
 Db = Annotated[Session, Depends(get_db)]
 CurrentPrincipal = Annotated[Principal, Depends(get_principal)]
+RuntimeSettings = Annotated[Settings, Depends(get_settings)]
 
 
 @router.post(
@@ -94,7 +97,15 @@ def create_connector(
     request: ConnectorInstanceCreate,
     db: Db,
     principal: CurrentPrincipal,
+    settings: RuntimeSettings,
 ) -> ConnectorInstance:
+    if request.secret_ref:
+        try:
+            check_credential_forwarding(
+                db, principal=principal, settings=settings, action="connector.create"
+            )
+        except LocalModeRefusedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
     scope = db.get(ManagedScope, request.scope_id)
     if scope is None:
         raise HTTPException(status_code=404, detail="managed scope not found")
@@ -146,7 +157,15 @@ def run_discovery(
     request: DiscoveryRunCreate,
     db: Db,
     principal: CurrentPrincipal,
+    settings: RuntimeSettings,
 ) -> DiscoveryRun:
+    # Checked here as well, for connectors created while the opt-in was on.
+    try:
+        check_credential_forwarding(
+            db, principal=principal, settings=settings, action="discovery.run"
+        )
+    except LocalModeRefusedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     connector = db.get(ConnectorInstance, request.connector_instance_id)
     if connector is None:
         raise HTTPException(status_code=404, detail="connector not found")
