@@ -18,6 +18,10 @@ from anm.execution_models import (
 )
 from anm.models import Asset, CredentialReference, OutboxEvent, PlatformSetting, utcnow
 from anm.services.actions import create_action_proposal, reevaluate_action_proposal
+from anm.services.local_mode import (
+    LocalModeRefusedError,
+    require_credential_forwarding_opt_in,
+)
 from anm.services.policy import PolicyClient
 
 EXECUTION_CONTROL_KEY = "execution.control"
@@ -193,6 +197,12 @@ async def create_execution(
         and db.get(CredentialReference, binding.credential_reference_id) is None
     ):
         raise ExecutionValidationError("credential reference no longer exists")
+    # Checked here as well, for bindings created while the opt-in was on.
+    if binding.credential_reference_id is not None:
+        try:
+            require_credential_forwarding_opt_in(principal, settings)
+        except LocalModeRefusedError as exc:
+            raise ExecutionPermissionError(str(exc)) from exc
 
     key = _idempotency_key(proposal)
     existing = db.scalar(select(ActionExecution).where(ActionExecution.idempotency_key == key))

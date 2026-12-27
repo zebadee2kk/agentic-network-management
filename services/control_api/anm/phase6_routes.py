@@ -31,6 +31,7 @@ from anm.services.execution import (
     require_local_execution_opt_in,
     set_execution_enabled,
 )
+from anm.services.local_mode import LocalModeRefusedError, check_credential_forwarding
 from anm.services.policy import PolicyClient
 from anm.state import get_policy_client
 
@@ -131,8 +132,16 @@ def create_execution_binding(
     request: ExecutionBindingCreate,
     db: Db,
     principal: CurrentPrincipal,
+    settings: RuntimeSettings,
 ) -> ExecutionBinding:
     _platform_admin(principal)
+    if request.credential_reference_id is not None:
+        try:
+            check_credential_forwarding(
+                db, principal=principal, settings=settings, action="execution.binding.create"
+            )
+        except LocalModeRefusedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
     _validate_binding_endpoint(request)
     if db.get(Asset, request.asset_id) is None:
         raise HTTPException(status_code=404, detail="asset not found")

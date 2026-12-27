@@ -88,9 +88,14 @@ Disabling the switch prevents new dispatch and also stops queued work during the
 
 ### Local auth needs an extra opt-in
 
-`ANM_AUTH_MODE=local` has no login: every caller is both `platform_admin` and `platform_approver`, so one caller can propose, approve and dispatch the same action. In that mode the platform refuses to enable execution or dispatch anything unless `ANM_LOCAL_EXECUTION_ALLOWED=true` is set in the deployment environment. Disabling execution always works. Set it only on an isolated lab host.
+`ANM_AUTH_MODE=local` has no login: every caller is both `platform_admin` and `platform_approver`, so its approval would prove nothing. In that mode the platform refuses to enable execution or dispatch anything unless `ANM_LOCAL_EXECUTION_ALLOWED=true` is set in the deployment environment. Disabling execution always works. Set it only on an isolated lab host.
 
-This covers execution only. In local mode any caller can still read everything, approve proposals, and create connectors and bindings.
+Two more local mode rules apply:
+
+- Creating a binding with a `credential_reference_id`, or dispatching through one, also needs `ANM_LOCAL_CREDENTIAL_FORWARDING_ALLOWED=true`, because the worker sends that credential to the binding's endpoint.
+- The local identity cannot approve an action it requested. Only actions that policy authorizes without human approval can therefore run in local mode, even with both settings on.
+
+Any local caller can still read everything, change scopes and incidents, and create proposals.
 
 The dashboard exposes the same control with an explicit operator confirmation. UI controls do not bypass backend authorization.
 
