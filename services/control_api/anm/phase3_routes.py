@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from anm.auth import Principal, get_principal
+from anm.config import Settings, get_settings
 from anm.db import get_db
 from anm.models import ManagedScope, OutboxEvent
 from anm.security_models import (
@@ -32,6 +33,7 @@ from anm.security_schemas import (
     TelemetrySourceResponse,
 )
 from anm.services.audit import AuditService
+from anm.services.local_mode import LocalModeRefusedError, check_credential_forwarding
 from anm.services.security import (
     InvalidIncidentTransition,
     event_to_envelope,
@@ -42,6 +44,7 @@ from anm.services.security import (
 router = APIRouter()
 Db = Annotated[Session, Depends(get_db)]
 CurrentPrincipal = Annotated[Principal, Depends(get_principal)]
+RuntimeSettings = Annotated[Settings, Depends(get_settings)]
 
 
 @router.post(
@@ -54,7 +57,15 @@ def create_telemetry_source(
     request: TelemetrySourceCreate,
     db: Db,
     principal: CurrentPrincipal,
+    settings: RuntimeSettings,
 ) -> TelemetrySource:
+    if request.secret_ref:
+        try:
+            check_credential_forwarding(
+                db, principal=principal, settings=settings, action="telemetry_source.create"
+            )
+        except LocalModeRefusedError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
     if request.source_type == "wazuh":
         if request.scope_id is None or not request.base_url or not request.secret_ref:
             raise HTTPException(
@@ -110,7 +121,18 @@ def request_wazuh_poll(
     source_id: uuid.UUID,
     db: Db,
     principal: CurrentPrincipal,
+    settings: RuntimeSettings,
 ) -> dict[str, str]:
+    # Checked here as well, for sources created while the opt-in was on.
+    try:
+        check_credential_forwarding(
+            db,
+            principal=principal,
+            settings=settings,
+            action="telemetry.wazuh.poll_requested",
+        )
+    except LocalModeRefusedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     source = db.get(TelemetrySource, source_id)
     if source is None:
         raise HTTPException(status_code=404, detail="telemetry source not found")
